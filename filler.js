@@ -81,9 +81,12 @@ async function fillGreggs(email, product = 'marg') {
 
     await sleep(3000);
 
-    // ── dismiss cookie banner + close any open dropdowns ───────
+    // kill any overlay with Escape
+    await page.keyboard.press('Escape');
+    await sleep(500);
+
+    // dismiss cookie banner
     await page.evaluate(() => {
-      document.body.click();
       const btns = [...document.querySelectorAll('button')];
       const accept = btns.find(b =>
         b.textContent.includes('Accept all cookies') ||
@@ -92,11 +95,24 @@ async function fillGreggs(email, product = 'marg') {
       );
       if (accept) accept.click();
     });
-    await sleep(2000);
+    await sleep(1500);
 
-    // click neutral spot to dismiss any open dropdowns
-    await page.mouse.click(100, 100);
+    // kill anything that opened after cookie accept
+    await page.keyboard.press('Escape');
     await sleep(500);
+
+    // wait for first name input to exist in DOM before touching anything
+    await page.waitForSelector(
+      'input[placeholder="Enter first name"]',
+      { timeout: 20000 }
+    );
+
+    // scroll it into view
+    await page.evaluate(() => {
+      const el = document.querySelector('input[placeholder="Enter first name"]');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    await sleep(800);
 
     // ── first name ─────────────────────────────────────────────
     const fnEl = await findEl(page, [
@@ -203,8 +219,9 @@ async function fillGreggs(email, product = 'marg') {
     // ── privacy checkbox ───────────────────────────────────────
     await page.evaluate(() => {
       const cb = document.querySelector('input[type="checkbox"]');
-      if (cb && !cb.checked) cb.click();
-      else {
+      if (cb && !cb.checked) {
+        cb.click();
+      } else {
         const lbl = [...document.querySelectorAll('label')].find(l =>
           l.textContent.includes('I agree') || l.textContent.includes('Privacy')
         );
@@ -228,7 +245,7 @@ async function fillGreggs(email, product = 'marg') {
       if (send) send.click();
     });
 
-    // wait for success
+    // wait for success confirmation
     let submitted = false;
     try {
       await page.waitForFunction(
