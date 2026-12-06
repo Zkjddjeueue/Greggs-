@@ -242,22 +242,21 @@ async function fillGreggs(email, product = 'marg') {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    // ── submit — direct puppeteer click ───────────────────────
-    const submitBtn = await page.evaluateHandle(() => {
-      const btns = [...document.querySelectorAll('button, input[type="submit"]')];
-      return btns.find(b =>
-        b.textContent.includes('Send message') ||
-        b.textContent.includes('Send') ||
-        b.textContent.includes('Submit') ||
-        b.type === 'submit'
-      ) || null;
+    // ── submit — real mouse event on exact button text ─────────
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')];
+      const send = btns.find(b => b.textContent.trim() === 'Send message');
+      if (send) {
+        send.scrollIntoView();
+        send.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      }
     });
+    await sleep(500);
 
-    if (submitBtn && submitBtn.asElement()) {
-      await submitBtn.asElement().scrollIntoView();
-      await sleep(400);
-      await submitBtn.asElement().click();
-    }
+    // also try puppeteer native click as fallback
+    try {
+      await page.click('button:not([disabled])');
+    } catch (_) {}
 
     // wait for success confirmation
     let submitted = false;
