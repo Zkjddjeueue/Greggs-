@@ -81,8 +81,9 @@ async function fillGreggs(email, product = 'marg') {
 
     await sleep(3000);
 
-    // ── accept cookies ─────────────────────────────────────────
+    // ── dismiss cookie banner + close any open dropdowns ───────
     await page.evaluate(() => {
+      document.body.click();
       const btns = [...document.querySelectorAll('button')];
       const accept = btns.find(b =>
         b.textContent.includes('Accept all cookies') ||
@@ -91,10 +92,11 @@ async function fillGreggs(email, product = 'marg') {
       );
       if (accept) accept.click();
     });
-    await sleep(1500);
+    await sleep(2000);
 
-    await page.evaluate(() => window.scrollBy(0, 400));
-    await sleep(800);
+    // click neutral spot to dismiss any open dropdowns
+    await page.mouse.click(100, 100);
+    await sleep(500);
 
     // ── first name ─────────────────────────────────────────────
     const fnEl = await findEl(page, [
@@ -132,7 +134,6 @@ async function fillGreggs(email, product = 'marg') {
 
     // ── radio: No ──────────────────────────────────────────────
     await page.evaluate(() => {
-      // try radio input with matching label
       const radios = [...document.querySelectorAll('input[type="radio"]')];
       for (const r of radios) {
         const lbl = document.querySelector(`label[for="${r.id}"]`);
@@ -141,7 +142,6 @@ async function fillGreggs(email, product = 'marg') {
           return;
         }
       }
-      // fallback: click any element with text "No"
       const all = [...document.querySelectorAll('label, span, div')];
       const noEl = all.find(el => el.textContent.trim() === 'No');
       if (noEl) noEl.click();
@@ -158,7 +158,6 @@ async function fillGreggs(email, product = 'marg') {
     await prodEl.type(productTyped, { delay: 100 });
     await sleep(2500);
 
-    // try clicking matching option, fallback to first option
     const optionClicked = await page.evaluate((full) => {
       const sels = [
         '[role="option"]',
@@ -171,7 +170,9 @@ async function fillGreggs(email, product = 'marg') {
       for (const sel of sels) {
         const items = [...document.querySelectorAll(sel)];
         if (!items.length) continue;
-        const match = items.find(i => i.textContent.trim().toLowerCase().includes(full.toLowerCase()));
+        const match = items.find(i =>
+          i.textContent.trim().toLowerCase().includes(full.toLowerCase())
+        );
         if (match) { match.click(); return match.textContent.trim(); }
         items[0].click();
         return items[0].textContent.trim();
@@ -179,7 +180,6 @@ async function fillGreggs(email, product = 'marg') {
       return null;
     }, productFull);
 
-    // if no dropdown appeared type full name directly
     if (!optionClicked) {
       await prodEl.click({ clickCount: 3 });
       await page.keyboard.down('Control');
@@ -204,11 +204,12 @@ async function fillGreggs(email, product = 'marg') {
     await page.evaluate(() => {
       const cb = document.querySelector('input[type="checkbox"]');
       if (cb && !cb.checked) cb.click();
-      // fallback: label click
-      const lbl = [...document.querySelectorAll('label')].find(l =>
-        l.textContent.includes('I agree') || l.textContent.includes('Privacy')
-      );
-      if (lbl) lbl.click();
+      else {
+        const lbl = [...document.querySelectorAll('label')].find(l =>
+          l.textContent.includes('I agree') || l.textContent.includes('Privacy')
+        );
+        if (lbl) lbl.click();
+      }
     });
     await sleep(400);
 
@@ -227,7 +228,7 @@ async function fillGreggs(email, product = 'marg') {
       if (send) send.click();
     });
 
-    // wait for success confirmation
+    // wait for success
     let submitted = false;
     try {
       await page.waitForFunction(
