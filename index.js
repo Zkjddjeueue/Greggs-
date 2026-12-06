@@ -335,6 +335,11 @@ client.on('interactionCreate', async interaction => {
         const afterBuffer = Buffer.from(result.afterShot, 'base64');
         const afterAttachment = new AttachmentBuilder(afterBuffer, { name: 'greggs-after.png' });
 
+        // log intercepted API calls
+        if (result.intercepted && result.intercepted.length) {
+          console.log('[API CALLS]', JSON.stringify(result.intercepted, null, 2));
+        }
+
         await interaction.editReply({
           content: '',
           embeds: [new EmbedBuilder()
