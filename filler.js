@@ -56,7 +56,7 @@ async function fillGreggs(email, product = 'marg') {
   const productFull = product === 'marg' ? 'Margherita Pizza' : 'Sausage Breakfast Roll';
 
   const browser = await puppeteer.launch({
-    headless: true,
+    headless: 'new',
     ignoreHTTPSErrors: true,
     args: [
       '--no-sandbox',
@@ -64,6 +64,12 @@ async function fillGreggs(email, product = 'marg') {
       '--disable-dev-shm-usage',
       '--disable-gpu',
       '--window-size=1280,900',
+      '--disable-blink-features=AutomationControlled',
+      '--disable-infobars',
+      '--disable-extensions',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-default-apps',
     ],
   });
 
@@ -72,6 +78,22 @@ async function fillGreggs(email, product = 'marg') {
   await page.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
   );
+
+  await page.setExtraHTTPHeaders({
+    'Accept-Language': 'en-GB,en;q=0.9',
+    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+    'sec-ch-ua': '"Google Chrome";v="123", "Not:A-Brand";v="8", "Chromium";v="123"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"',
+  });
+
+  // remove webdriver flag Greggs detects
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
+    Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
+    Object.defineProperty(navigator, 'languages', { get: () => ['en-GB', 'en'] });
+    window.chrome = { runtime: {} };
+  });
 
   try {
     await page.goto('https://www.greggs.com/contact', {
