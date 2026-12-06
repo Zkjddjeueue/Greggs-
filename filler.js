@@ -81,7 +81,7 @@ async function fillGreggs(email, product = 'marg') {
 
     await sleep(3000);
 
-    // kill any overlay with Escape
+    // kill any overlay
     await page.keyboard.press('Escape');
     await sleep(500);
 
@@ -97,17 +97,17 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(1500);
 
-    // kill anything that opened after cookie accept
+    // kill anything that opened
     await page.keyboard.press('Escape');
     await sleep(500);
 
-    // wait for first name input to exist in DOM before touching anything
+    // wait for first name input before touching anything
     await page.waitForSelector(
       'input[placeholder="Enter first name"]',
       { timeout: 20000 }
     );
 
-    // scroll it into view
+    // scroll form into view
     await page.evaluate(() => {
       const el = document.querySelector('input[placeholder="Enter first name"]');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -230,6 +230,15 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(400);
 
+    // screenshot the filled form BEFORE submitting
+    await page.evaluate(() => {
+      const ta = document.querySelector('textarea');
+      if (ta) ta.scrollIntoView({ block: 'center' });
+    });
+    await sleep(500);
+    const formShot = await page.screenshot({ encoding: 'base64', fullPage: false });
+
+    // scroll to bottom for submit button
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
@@ -261,7 +270,6 @@ async function fillGreggs(email, product = 'marg') {
     }
 
     await sleep(1000);
-    const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
 
     return {
@@ -269,7 +277,7 @@ async function fillGreggs(email, product = 'marg') {
       submitted,
       name: `${firstName} ${lastName}`,
       product: productFull,
-      screenshot,
+      screenshot: formShot,
     };
   } catch (err) {
     const shot = await page.screenshot({ encoding: 'base64', fullPage: true }).catch(() => null);
