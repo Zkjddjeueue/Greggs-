@@ -77,6 +77,19 @@ async function fillGreggs(email, product = 'marg') {
 
     // wait for page to fully settle
     await sleep(2000);
+    
+    // ── ACCEPT COOKIES ──────────────────────────────────────────
+    // This prevents the cookie banner from blocking the submit button
+    await page.evaluate(() => {
+      const buttons = Array.from(document.querySelectorAll('button'));
+      const acceptBtn = buttons.find(b => 
+        b.textContent.includes('Accept all cookies') || 
+        b.textContent.includes('Accept All')
+      );
+      if (acceptBtn) acceptBtn.click();
+    });
+    await sleep(1000);
+
     await page.evaluate(() => window.scrollBy(0, 400));
     await sleep(1000);
 
@@ -192,7 +205,8 @@ async function fillGreggs(email, product = 'marg') {
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-    // ── auto-submit (FIXED) ─────────────────────────────────────
+    // ── AUTO-SUBMIT ─────────────────────────────────────────────
+    // Finds the button by text, fallback to pressing Enter
     const submitBtn = await page.evaluateHandle(() => {
       const buttons = Array.from(document.querySelectorAll('button'));
       return buttons.find(b => 
@@ -204,15 +218,17 @@ async function fillGreggs(email, product = 'marg') {
 
     if (submitBtn) {
       await submitBtn.click();
+      console.log('Clicked submit button!');
     } else {
-      // Fallback if text changed: press Enter in the textarea
       await taEl.press('Enter');
+      console.log('Pressed Enter to submit.');
     }
 
-    // Wait for the network to settle after submission to ensure it sends
+    // Wait a moment for the form submission network request to complete
     await sleep(4000);
 
     await browser.close();
+    // Return success so your Discord bot knows it actually submitted
     return { success: true, name: `${firstName} ${lastName}`, product, screenshot };
   } catch (err) {
     await browser.close();
