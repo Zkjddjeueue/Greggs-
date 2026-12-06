@@ -55,44 +55,61 @@ async function fillGreggs(email, product = 'marg') {
       '--disable-dev-shm-usage',
       '--disable-gpu',
       '--window-size=1280,900',
-      // Optional: If you have a UK proxy, put it here like this: '--proxy-server=http://123.45.67.89:8080'
     ],
   });
 
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900 });
   
-  // Realistic UK User Agent
   await page.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
   );
 
   try {
     await page.goto('https://www.greggs.com/contact', { waitUntil: 'networkidle2', timeout: 45000 });
-    await randomSleep(2000, 3000);
+    await randomSleep(3000, 4000);
     
-    // Accept Cookies
+    // Accept Cookies (more robust)
     await page.evaluate(() => {
-      const acceptBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Accept all cookies'));
+      const acceptBtn = Array.from(document.querySelectorAll('button')).find(b => 
+        b.textContent.includes('Accept all cookies') || 
+        b.textContent.includes('Accept All')
+      );
       if (acceptBtn) acceptBtn.click();
     });
-    await randomSleep(1000, 2000);
+    await randomSleep(2000, 3000);
 
     await page.evaluate(() => window.scrollBy(0, 400));
     await sleep(1000);
 
-    // Fill fields (slower)
-    const fnEl = await findInput(page, ['input[placeholder="Enter first name"]']);
+    // First name
+    const fnEl = await findInput(page, [
+      'input[placeholder="Enter first name"]', 
+      'input[name*="first"]',
+      'form input[type="text"]'
+    ]);
     await fnEl.click({ clickCount: 3 });
     await fnEl.type(firstName, { delay: 150 });
     await randomSleep(500, 1000);
 
-    const lnEl = await findInput(page, ['input[placeholder="Enter last name"]']);
+    // Last name
+    const lnEl = await findInput(page, [
+      'input[placeholder="Enter last name"]', 
+      'input[name*="last"]'
+    ]);
     await lnEl.click({ clickCount: 3 });
     await lnEl.type(lastName, { delay: 150 });
     await randomSleep(500, 1000);
 
-    const emailEl = await findInput(page, ['input[type="email"]']);
+    // Email (Expanded selectors)
+    const emailEl = await findInput(page, [
+      'input[type="email"]', 
+      'input[name="email"]', 
+      'input[name*="email"]', 
+      'input[id*="email"]',
+      'input[placeholder*="email"]',
+      'input[placeholder*="Email"]'
+    ]);
     await emailEl.click({ clickCount: 3 });
     await emailEl.type(email, { delay: 120 });
     await randomSleep(1000, 2000);
@@ -105,7 +122,10 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(800);
 
     // Product
-    const prodEl = await findInput(page, ['input[placeholder="Enter product name"]']);
+    const prodEl = await findInput(page, [
+      'input[placeholder="Enter product name"]',
+      'input[name*="product"]'
+    ]);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(product, { delay: 200 });
     await sleep(3000); 
@@ -120,7 +140,10 @@ async function fillGreggs(email, product = 'marg') {
     await randomSleep(1000, 2000);
 
     // Textarea
-    const taEl = await findInput(page, ['textarea']);
+    const taEl = await findInput(page, [
+      'textarea[placeholder="Enter your query"]',
+      'textarea'
+    ]);
     await taEl.click({ clickCount: 3 });
     await taEl.type(complaint, { delay: 50 });
     await randomSleep(1000, 2000);
@@ -137,7 +160,10 @@ async function fillGreggs(email, product = 'marg') {
 
     // Submit
     const submitBtn = await page.evaluateHandle(() => {
-      return Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Send message'));
+      return Array.from(document.querySelectorAll('button')).find(b => 
+        b.textContent.includes('Send message') || 
+        b.textContent.includes('Send')
+      );
     });
 
     if (submitBtn) await submitBtn.click();
