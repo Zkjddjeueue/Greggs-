@@ -206,11 +206,10 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(600);
 
-    // ── submit — puppeteer native click first ──────────────────
+    // ── submit ─────────────────────────────────────────────────
     try {
       await page.click('button[type="submit"]');
     } catch (_) {
-      // fallback: PointerEvent which React listens to
       await page.evaluate(() => {
         const btns = [...document.querySelectorAll('button')];
         const send = btns.find(b => b.textContent.trim().includes('Send message'));
@@ -240,7 +239,8 @@ async function fillGreggs(email, product = 'marg') {
       submitted = false;
     }
 
-    await sleep(1000);
+    await sleep(1500);
+    const afterShot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
 
     return {
@@ -249,6 +249,7 @@ async function fillGreggs(email, product = 'marg') {
       name: `${firstName} ${lastName}`,
       product: productFull,
       screenshot: formShot,
+      afterShot,
     };
   } catch (err) {
     const shot = await page.screenshot({ encoding: 'base64', fullPage: true }).catch(() => null);
