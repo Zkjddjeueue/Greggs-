@@ -192,9 +192,25 @@ async function fillGreggs(email, product = 'marg') {
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-        // auto-send message on
-    await page.click('button[type="submit"]');
-    await sleep(2000);
+    // ── auto-submit (FIXED) ─────────────────────────────────────
+    const submitBtn = await page.evaluateHandle(() => {
+      const buttons = Array.from(document.querySelectorAll('button'));
+      return buttons.find(b => 
+        b.textContent.includes('Send message') || 
+        b.textContent.includes('Submit') || 
+        b.textContent.includes('Send')
+      );
+    });
+
+    if (submitBtn) {
+      await submitBtn.click();
+    } else {
+      // Fallback if text changed: press Enter in the textarea
+      await taEl.press('Enter');
+    }
+
+    // Wait for the network to settle after submission to ensure it sends
+    await sleep(4000);
 
     await browser.close();
     return { success: true, name: `${firstName} ${lastName}`, product, screenshot };
