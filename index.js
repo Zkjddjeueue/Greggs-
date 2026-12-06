@@ -321,13 +321,20 @@ client.on('interactionCreate', async interaction => {
 
       if (!isOwner) db.setCooldown(userId);
 
-      await interaction.reply({ content: '🥐 cooking the Greggs form, give it a sec...', ephemeral: true });
+      await interaction.reply({
+        content: '🥐 cooking the Greggs form, give it a sec...',
+        ephemeral: true,
+      });
 
       try {
         const result = await fillGreggs(email, product);
         db.addHistory(userId, email, productLabel);
+
         const imgBuffer = Buffer.from(result.screenshot, 'base64');
         const attachment = new AttachmentBuilder(imgBuffer, { name: 'greggs-form.png' });
+        const afterBuffer = Buffer.from(result.afterShot, 'base64');
+        const afterAttachment = new AttachmentBuilder(afterBuffer, { name: 'greggs-after.png' });
+
         await interaction.editReply({
           content: '',
           embeds: [new EmbedBuilder()
@@ -339,14 +346,14 @@ client.on('interactionCreate', async interaction => {
               { name: '📧 Email', value: `\`${email}\``, inline: false },
               { name: '📋 Status', value: result.submitted
                   ? '✅ Complaint submitted successfully'
-                  : '⚠️ Form filled but submit may have failed — check screenshot',
+                  : '⚠️ Form filled — check greggs-after.png to see result',
                 inline: false
               },
             )
             .setFooter({ text: 'Greggs Bot • absolute olliE' })
             .setTimestamp()
           ],
-          files: [attachment],
+          files: [attachment, afterAttachment],
         });
       } catch (err) {
         console.error('[GreggBot error]', err);
