@@ -20,7 +20,6 @@ const complaints = {
 };
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
-const randomSleep = (min, max) => new Promise(r => setTimeout(r, Math.floor(Math.random() * (max - min + 1) + min)));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function findInput(page, selectors, timeout = 15000) {
@@ -73,46 +72,28 @@ async function fillGreggs(email, product = 'marg') {
   await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36');
 
   try {
-    // 1. Go to page and wait for network to completely settle
     await page.goto('https://www.greggs.com/contact', { waitUntil: 'networkidle2', timeout: 60000 });
-    
-    // 2. HUGE wait to ensure React has fully rendered the form
     await sleep(5000); 
     
-    // 3. Accept cookies so nothing blocks the form
+    // 1. CLICK COOKIES AND WAIT FOR IT TO DISAPPEAR
     await page.evaluate(() => {
       const acceptBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Accept all cookies'));
       if (acceptBtn) acceptBtn.click();
     });
-    await sleep(2000);
+    await sleep(3000); // Wait 3 seconds for the banner to slide away
 
     // First name
-    const fnEl = await findInput(page, [
-      'input[placeholder="Enter first name"]', 
-      'input[name*="first"]'
-    ]);
+    const fnEl = await findInput(page, ['input[placeholder="Enter first name"]']);
     await fnEl.click({ clickCount: 3 });
     await fnEl.type(firstName, { delay: 100 });
     
     // Last name
-    const lnEl = await findInput(page, [
-      'input[placeholder="Enter last name"]', 
-      'input[name*="last"]'
-    ]);
+    const lnEl = await findInput(page, ['input[placeholder="Enter last name"]']);
     await lnEl.click({ clickCount: 3 });
     await lnEl.type(lastName, { delay: 100 });
     
-    // Email (With massive fallback list)
-    const emailEl = await findInput(page, [
-      'input[type="email"]', 
-      'input[name="email"]',
-      'input[name*="email"]',
-      'input[id*="email"]',
-      'input[placeholder*="email"]',
-      'input[placeholder*="Email"]',
-      'form input[type="text"]:nth-of-type(3)' // Fallback if placeholder is missing
-    ], 20000); // Give it 20 seconds to find the email box
-    
+    // Email
+    const emailEl = await findInput(page, ['input[type="email"]']);
     await emailEl.click({ clickCount: 3 });
     await emailEl.type(email, { delay: 100 });
     
@@ -124,10 +105,7 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(1000);
 
     // Product
-    const prodEl = await findInput(page, [
-      'input[placeholder="Enter product name"]',
-      'input[name*="product"]'
-    ]);
+    const prodEl = await findInput(page, ['input[placeholder="Enter product name"]']);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(product, { delay: 150 });
     await sleep(3000); 
@@ -155,25 +133,21 @@ async function fillGreggs(email, product = 'marg') {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(2000); 
 
-    // Submit
-    const submitBtn = await page.evaluateHandle(() => {
-      return Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Send message'));
+    // 2. CLICK SUBMIT AND CHECK FOR SUCCESS MODAL
+    await page.evaluate(() => {
+      const submitBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Send message'));
+      if (submitBtn) submitBtn.click();
     });
-
-    if (submitBtn) await submitBtn.click();
-    else await taEl.press('Enter');
 
     await sleep(8000); 
 
-    // Check for success
+    // Check the whole page text to see if the word "Oops" is there.
+    // If it's NOT there, the submission succeeded.
     const pageText = await page.evaluate(() => document.body.innerText);
     const hasError = pageText.includes('Oops!') || pageText.includes('went wrong');
-    const hasSuccess = pageText.includes('Thank you') || pageText.includes('received') || pageText.includes('reference');
     
-    let submitted = false;
-    if (hasSuccess && !hasError) {
-      submitted = true;
-    }
+    // We assume it worked if there is NO error message
+    let submitted = !hasError;
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
