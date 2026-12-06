@@ -73,52 +73,35 @@ async function fillGreggs(email, product = 'marg') {
   };
 
   try {
-    await page.goto('https://www.greggs.com/contact', { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await sleep(6000); 
+    await page.goto('https://www.greggs.com/contact', { waitUntil: 'networkidle2', timeout: 60000 });
+    await sleep(4000); 
     
-    // --- MASSIVE SCROLL DOWN TO REVEAL FORM ---
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
-    await sleep(2000);
-
-    // Accept cookies
+    // Accept cookies (necessary to avoid interference)
     await page.evaluate(() => {
       const acceptBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Accept all cookies'));
       if (acceptBtn) acceptBtn.click();
     });
     await sleep(2000); 
 
-    // First name
+    // Fill everything out
     const fnEl = await findElement(['input[placeholder="Enter first name"]', 'input[name*="first"]']);
-    await fnEl.click({ clickCount: 3 });
     await fnEl.type(firstName, { delay: 100 });
     
-    // Last name
     const lnEl = await findElement(['input[placeholder="Enter last name"]', 'input[name*="last"]']);
-    await lnEl.click({ clickCount: 3 });
     await lnEl.type(lastName, { delay: 100 });
     
-    // Email
-    const emailEl = await findElement([
-      'input[type="email"]', 
-      'input[name="email"]',
-      'input[name*="email"]'
-    ]);
-    await emailEl.click({ clickCount: 3 });
+    const emailEl = await findElement(['input[type="email"]', 'input[name="email"]']);
     await emailEl.type(email, { delay: 100 });
     
-    // Radio No
     await page.evaluate(() => {
       const noLabel = Array.from(document.querySelectorAll('label, span, div')).find(l => l.textContent.trim() === 'No');
       if (noLabel) noLabel.click();
     });
     await sleep(1000);
 
-    // Product
     const prodEl = await findElement(['input[placeholder="Enter product name"]']);
-    await prodEl.click({ clickCount: 3 });
     await prodEl.type(product, { delay: 150 });
     await sleep(3000); 
-
     await page.evaluate(() => {
       const selectors = ['[role="option"]', 'ul[role="listbox"] li'];
       for (const sel of selectors) {
@@ -127,33 +110,33 @@ async function fillGreggs(email, product = 'marg') {
       }
     });
 
-    // Textarea
     const taEl = await findElement(['textarea']);
-    await taEl.click({ clickCount: 3 });
     await taEl.type(complaint, { delay: 30 });
     
-    // Checkbox
     await page.evaluate(() => {
       const privacyLabel = Array.from(document.querySelectorAll('label')).find(l => l.textContent.includes('I agree to the'));
       if (privacyLabel) privacyLabel.click();
     });
     await sleep(2000); 
 
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await sleep(2000); 
-
-    // Submit
+    // Submit button click
     await page.evaluate(() => {
       const submitBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Send message'));
       if (submitBtn) submitBtn.click();
     });
 
-    await sleep(8000); 
-
-    const pageText = await page.evaluate(() => document.body.innerText);
-    const hasError = pageText.includes('Oops!') || pageText.includes('went wrong');
-    
-    let submitted = !hasError;
+    // Wait up to 10 seconds for the success message to appear
+    let submitted = false;
+    try {
+      await page.waitForFunction(
+        () => document.body.innerText.includes('Thank you') || document.body.innerText.includes('received'),
+        { timeout: 10000 }
+      );
+      submitted = true;
+    } catch (e) {
+      // If it timed out, it hit the "Oops" error again
+      submitted = false;
+    }
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
