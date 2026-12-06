@@ -192,7 +192,7 @@ async function fillGreggs(email, product = 'marg') {
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-        // auto-submit on
+        // auto-send message on
     await page.click('button[type="submit"]');
     await sleep(2000);
 
