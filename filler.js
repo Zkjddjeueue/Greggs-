@@ -192,9 +192,9 @@ async function fillGreggs(email, product = 'marg') {
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-    // auto-submit off — uncomment to enable:
-    // await page.click('button[type="submit"]');
-    // await sleep(2000);
+        // auto-submit on
+    await page.click('button[type="submit"]');
+    await sleep(2000);
 
     await browser.close();
     return { success: true, name: `${firstName} ${lastName}`, product, screenshot };
