@@ -97,13 +97,11 @@ client.on('interactionCreate', async interaction => {
   const userId = interaction.user.id;
   const isOwner = userId === OWNER_ID;
 
-  // ── /panel ────────────────────────────────────────────────────
   if (interaction.isChatInputCommand() && interaction.commandName === 'panel') {
     const { embed, components } = buildPanel();
     return interaction.reply({ embeds: [embed], components });
   }
 
-  // ── buttons ───────────────────────────────────────────────────
   if (interaction.isButton()) {
     const id = interaction.customId;
 
@@ -136,6 +134,7 @@ client.on('interactionCreate', async interaction => {
           ephemeral: true,
         });
       }
+
       if (!isOwner) {
         const last = db.getCooldown(userId);
         if (last) {
@@ -153,6 +152,7 @@ client.on('interactionCreate', async interaction => {
           }
         }
       }
+
       const modal = new ModalBuilder()
         .setCustomId('modal_complain')
         .setTitle('📝 Send Greggs Complaint');
@@ -266,7 +266,6 @@ client.on('interactionCreate', async interaction => {
     }
   }
 
-  // ── modals ────────────────────────────────────────────────────
   if (interaction.isModalSubmit()) {
     const id = interaction.customId;
 
@@ -275,14 +274,22 @@ client.on('interactionCreate', async interaction => {
       const entry = db.getKey(key);
       if (!entry) {
         return interaction.reply({
-          embeds: [new EmbedBuilder().setColor(0xFF0000).setTitle('❌ Invalid Key').setDescription("That key doesn't exist.")],
+          embeds: [new EmbedBuilder()
+            .setColor(0xFF0000)
+            .setTitle('❌ Invalid Key')
+            .setDescription("That key doesn't exist.")
+          ],
           ephemeral: true,
         });
       }
       if (Date.now() > entry.expires_at) {
         db.deleteKey(key);
         return interaction.reply({
-          embeds: [new EmbedBuilder().setColor(0xFF0000).setTitle('❌ Key Expired').setDescription('That key has expired. Ask the owner for a new one.')],
+          embeds: [new EmbedBuilder()
+            .setColor(0xFF0000)
+            .setTitle('❌ Key Expired')
+            .setDescription('That key has expired. Ask the owner for a new one.')
+          ],
           ephemeral: true,
         });
       }
@@ -321,22 +328,20 @@ client.on('interactionCreate', async interaction => {
         db.addHistory(userId, email, productLabel);
         const imgBuffer = Buffer.from(result.screenshot, 'base64');
         const attachment = new AttachmentBuilder(imgBuffer, { name: 'greggs-form.png' });
-        
-        // Dynamic status based on whether it submitted
-        const statusMsg = result.submitted 
-          ? '✅ Complaint automatically submitted to Greggs!' 
-          : '⚠️ Form filled, but submit button not found.';
-
         await interaction.editReply({
           content: '',
           embeds: [new EmbedBuilder()
-            .setColor(0x003087)
+            .setColor(result.submitted ? 0x00AA55 : 0xFF8800)
             .setTitle('🥐 Greggs Complaint Filed')
             .addFields(
               { name: '👤 Name Used', value: `\`${result.name}\``, inline: true },
-              { name: '🍕 Product', value: `\`${productLabel}\``, inline: true },
+              { name: '🍕 Product', value: `\`${result.product}\``, inline: true },
               { name: '📧 Email', value: `\`${email}\``, inline: false },
-              { name: '📋 Status', value: statusMsg, inline: false },
+              { name: '📋 Status', value: result.submitted
+                  ? '✅ Complaint submitted successfully'
+                  : '⚠️ Form filled but submit may have failed — check screenshot',
+                inline: false
+              },
             )
             .setFooter({ text: 'Greggs Bot • absolute olliE' })
             .setTimestamp()
@@ -345,7 +350,12 @@ client.on('interactionCreate', async interaction => {
         });
       } catch (err) {
         console.error('[GreggBot error]', err);
-        await interaction.editReply({ content: `❌ bot error: \`${err.message}\`` });
+        const reply = { content: `❌ bot error: \`${err.message}\`` };
+        if (err.debugShot) {
+          const buf = Buffer.from(err.debugShot, 'base64');
+          reply.files = [new AttachmentBuilder(buf, { name: 'debug.png' })];
+        }
+        await interaction.editReply(reply);
       }
     }
 
