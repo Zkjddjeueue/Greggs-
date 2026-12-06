@@ -1,4 +1,6 @@
-const puppeteer = require('puppeteer');
+const puppeteer = require('puppeteer-extra');
+const StealthPlugin = require('puppeteer-extra-plugin-stealth');
+puppeteer.use(StealthPlugin());
 
 const names = [
   ['James', 'Mitchell'],
@@ -27,13 +29,35 @@ const complaints = {
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+const findEl = async (page, selectors, timeout = 15000) => {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    for (const sel of selectors) {
+      try {
+        const el = await page.$(sel);
+        if (el) {
+          const visible = await page.evaluate(e => {
+            const r = e.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          }, el);
+          if (visible) return el;
+        }
+      } catch (_) {}
+    }
+    await sleep(400);
+  }
+  throw new Error(`selectors not found: ${selectors.join(', ')}`);
+};
+
 async function fillGreggs(email, product = 'marg') {
   const [firstName, lastName] = pick(names);
   const complaint = pick(complaints[product] || complaints.marg);
-  const productFullName = product === 'marg' ? 'Margherita Pizza' : 'Sausage Breakfast Roll';
+  const productTyped = product === 'marg' ? 'marg' : 'sau';
+  const productFull = product === 'marg' ? 'Margherita Pizza' : 'Sausage Breakfast Roll';
 
   const browser = await puppeteer.launch({
     headless: true,
+    ignoreHTTPSErrors: true,
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -46,145 +70,187 @@ async function fillGreggs(email, product = 'marg') {
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 900 });
   await page.setUserAgent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/122.0.0.0 Safari/537.36'
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
   );
 
   try {
     await page.goto('https://www.greggs.com/contact', {
       waitUntil: 'networkidle2',
-      timeout: 45000,
+      timeout: 60000,
     });
 
-    await sleep(2500);
+    await sleep(3000);
 
-    // ── dismiss cookie banner ──────────────────────────────────
+    // ── accept cookies ─────────────────────────────────────────
     await page.evaluate(() => {
       const btns = [...document.querySelectorAll('button')];
       const accept = btns.find(b =>
-        b.textContent.toLowerCase().includes('accept all') ||
-        b.textContent.toLowerCase().includes('accept cookies') ||
+        b.textContent.includes('Accept all cookies') ||
+        b.textContent.includes('Accept All') ||
         b.id === 'onetrust-accept-btn-handler'
       );
       if (accept) accept.click();
     });
-    await sleep(1000);
+    await sleep(1500);
 
     await page.evaluate(() => window.scrollBy(0, 400));
     await sleep(800);
 
     // ── first name ─────────────────────────────────────────────
-    await page.waitForSelector('input[placeholder="Enter first name"]', { timeout: 15000 });
-    await page.click('input[placeholder="Enter first name"]', { clickCount: 3 });
-    await page.type('input[placeholder="Enter first name"]', firstName, { delay: 60 });
+    const fnEl = await findEl(page, [
+      'input[placeholder="Enter first name"]',
+      'input[name*="first"]',
+      'input[id*="first"]',
+      'input[autocomplete="given-name"]',
+    ]);
+    await fnEl.click({ clickCount: 3 });
+    await fnEl.type(firstName, { delay: 80 });
     await sleep(300);
 
     // ── last name ──────────────────────────────────────────────
-    await page.click('input[placeholder="Enter last name"]', { clickCount: 3 });
-    await page.type('input[placeholder="Enter last name"]', lastName, { delay: 60 });
+    const lnEl = await findEl(page, [
+      'input[placeholder="Enter last name"]',
+      'input[name*="last"]',
+      'input[id*="last"]',
+      'input[autocomplete="family-name"]',
+    ]);
+    await lnEl.click({ clickCount: 3 });
+    await lnEl.type(lastName, { delay: 80 });
     await sleep(300);
 
     // ── email ──────────────────────────────────────────────────
-    await page.waitForSelector('input[type="email"]', { timeout: 10000 });
-    await page.click('input[type="email"]', { clickCount: 3 });
-    await page.type('input[type="email"]', email, { delay: 50 });
+    const emailEl = await findEl(page, [
+      'input[type="email"]',
+      'input[name*="email"]',
+      'input[id*="email"]',
+      'input[placeholder*="email"]',
+      'input[autocomplete="email"]',
+    ]);
+    await emailEl.click({ clickCount: 3 });
+    await emailEl.type(email, { delay: 80 });
     await sleep(300);
 
     // ── radio: No ──────────────────────────────────────────────
     await page.evaluate(() => {
+      // try radio input with matching label
       const radios = [...document.querySelectorAll('input[type="radio"]')];
       for (const r of radios) {
         const lbl = document.querySelector(`label[for="${r.id}"]`);
-        if (lbl && lbl.textContent.trim() === 'No') { r.click(); return; }
+        if (lbl && lbl.textContent.trim() === 'No') {
+          r.click();
+          return;
+        }
       }
-      const labels = [...document.querySelectorAll('label')];
-      const noLbl = labels.find(l => l.textContent.trim() === 'No');
-      if (noLbl) noLbl.click();
+      // fallback: click any element with text "No"
+      const all = [...document.querySelectorAll('label, span, div')];
+      const noEl = all.find(el => el.textContent.trim() === 'No');
+      if (noEl) noEl.click();
     });
-    await sleep(500);
+    await sleep(600);
 
-    // ── product — type, wait for list, click matching item ─────
-    await page.waitForSelector('input[placeholder="Enter product name"]', { timeout: 10000 });
-    await page.click('input[placeholder="Enter product name"]', { clickCount: 3 });
-    await page.type('input[placeholder="Enter product name"]', product === 'marg' ? 'marg' : 'sau', { delay: 80 });
+    // ── product autocomplete ───────────────────────────────────
+    const prodEl = await findEl(page, [
+      'input[placeholder="Enter product name"]',
+      'input[name*="product"]',
+      'input[id*="product"]',
+    ]);
+    await prodEl.click({ clickCount: 3 });
+    await prodEl.type(productTyped, { delay: 100 });
     await sleep(2500);
 
-    // click the correct option by text match
-    const productClicked = await page.evaluate((fullName) => {
-      const selectors = [
+    // try clicking matching option, fallback to first option
+    const optionClicked = await page.evaluate((full) => {
+      const sels = [
         '[role="option"]',
+        'ul[role="listbox"] li',
         '[class*="suggestion"]',
         '[class*="autocomplete"] li',
         '[class*="dropdown"] li',
-        'ul[role="listbox"] li',
         'ul li',
       ];
-      for (const sel of selectors) {
+      for (const sel of sels) {
         const items = [...document.querySelectorAll(sel)];
-        // try exact match first
-        const exact = items.find(i => i.textContent.trim() === fullName);
-        if (exact) { exact.click(); return fullName; }
-        // fallback: first visible item
-        if (items.length > 0) { items[0].click(); return items[0].textContent.trim(); }
+        if (!items.length) continue;
+        const match = items.find(i => i.textContent.trim().toLowerCase().includes(full.toLowerCase()));
+        if (match) { match.click(); return match.textContent.trim(); }
+        items[0].click();
+        return items[0].textContent.trim();
       }
       return null;
-    }, productFullName);
+    }, productFull);
 
-    // if dropdown didn't work, type full name directly
-    if (!productClicked) {
-      await page.click('input[placeholder="Enter product name"]', { clickCount: 3 });
-      await page.keyboard.press('Control+a');
-      await page.type('input[placeholder="Enter product name"]', productFullName, { delay: 60 });
+    // if no dropdown appeared type full name directly
+    if (!optionClicked) {
+      await prodEl.click({ clickCount: 3 });
+      await page.keyboard.down('Control');
+      await page.keyboard.press('a');
+      await page.keyboard.up('Control');
+      await prodEl.type(productFull, { delay: 60 });
     }
-    await sleep(600);
+    await sleep(500);
 
     // ── complaint textarea ─────────────────────────────────────
-    await page.waitForSelector('textarea', { timeout: 10000 });
-    await page.click('textarea', { clickCount: 3 });
-    await page.type('textarea', complaint, { delay: 20 });
+    const taEl = await findEl(page, [
+      'textarea[placeholder="Enter your query"]',
+      'textarea[name*="query"]',
+      'textarea[id*="query"]',
+      'textarea',
+    ]);
+    await taEl.click({ clickCount: 3 });
+    await taEl.type(complaint, { delay: 25 });
     await sleep(300);
 
     // ── privacy checkbox ───────────────────────────────────────
     await page.evaluate(() => {
       const cb = document.querySelector('input[type="checkbox"]');
       if (cb && !cb.checked) cb.click();
+      // fallback: label click
+      const lbl = [...document.querySelectorAll('label')].find(l =>
+        l.textContent.includes('I agree') || l.textContent.includes('Privacy')
+      );
+      if (lbl) lbl.click();
     });
     await sleep(400);
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    // ── submit — broad selector sweep ──────────────────────────
-    const submitted = await page.evaluate(() => {
-      const candidates = [
-        'button[type="submit"]',
-        'input[type="submit"]',
-        'button.send-message',
-        'button[class*="submit"]',
-        'button[class*="send"]',
-      ];
-      for (const sel of candidates) {
-        const el = document.querySelector(sel);
-        if (el) { el.click(); return sel; }
-      }
-      // text match fallback
-      const btns = [...document.querySelectorAll('button')];
+    // ── submit ─────────────────────────────────────────────────
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button, input[type="submit"]')];
       const send = btns.find(b =>
-        b.textContent.toLowerCase().includes('send') ||
-        b.textContent.toLowerCase().includes('submit')
+        b.textContent.includes('Send message') ||
+        b.textContent.includes('Send') ||
+        b.textContent.includes('Submit') ||
+        b.type === 'submit'
       );
-      if (send) { send.click(); return send.textContent.trim(); }
-      return null;
+      if (send) send.click();
     });
 
-    await sleep(2500);
+    // wait for success confirmation
+    let submitted = false;
+    try {
+      await page.waitForFunction(
+        () =>
+          document.body.innerText.includes('Thank you') ||
+          document.body.innerText.includes('received') ||
+          document.body.innerText.includes('successfully'),
+        { timeout: 10000 }
+      );
+      submitted = true;
+    } catch (_) {
+      submitted = false;
+    }
+
+    await sleep(1000);
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
 
     return {
       success: true,
+      submitted,
       name: `${firstName} ${lastName}`,
-      product,
-      submitted: submitted || 'button not found',
+      product: productFull,
       screenshot,
     };
   } catch (err) {
