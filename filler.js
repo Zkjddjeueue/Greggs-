@@ -25,6 +25,8 @@ const complaints = {
 };
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+// Helper for random wait times to look human
+const randomSleep = (min, max) => new Promise(r => setTimeout(r, Math.floor(Math.random() * (max - min + 1) + min)));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function findInput(page, selectors, timeout = 12000) {
@@ -74,6 +76,7 @@ async function fillGreggs(email, product = 'marg') {
       timeout: 45000,
     });
 
+    // Initial wait
     await sleep(2000);
     
     // Accept Cookies
@@ -85,25 +88,28 @@ async function fillGreggs(email, product = 'marg') {
       );
       if (acceptBtn) acceptBtn.click();
     });
-    await sleep(1000);
+    await randomSleep(1000, 2000);
 
     await page.evaluate(() => window.scrollBy(0, 400));
     await sleep(1000);
 
-    // First name
+    // First name (slower typing)
     const fnEl = await findInput(page, ['input[placeholder="Enter first name"]', 'input[name*="first"]']);
     await fnEl.click({ clickCount: 3 });
-    await fnEl.type(firstName, { delay: 60 });
+    await fnEl.type(firstName, { delay: 150 });
+    await randomSleep(800, 1500);
 
     // Last name
     const lnEl = await findInput(page, ['input[placeholder="Enter last name"]', 'input[name*="last"]']);
     await lnEl.click({ clickCount: 3 });
-    await lnEl.type(lastName, { delay: 60 });
+    await lnEl.type(lastName, { delay: 120 });
+    await randomSleep(800, 1500);
 
     // Email
     const emailEl = await findInput(page, ['input[type="email"]', 'input[name*="email"]']);
     await emailEl.click({ clickCount: 3 });
-    await emailEl.type(email, { delay: 50 });
+    await emailEl.type(email, { delay: 100 });
+    await randomSleep(1000, 2000);
 
     // Radio No
     await page.evaluate(() => {
@@ -111,13 +117,15 @@ async function fillGreggs(email, product = 'marg') {
       const noLabel = labels.find(l => l.textContent.trim() === 'No');
       if (noLabel) noLabel.click();
     });
-    await sleep(500);
+    await sleep(1000);
 
     // Product Dropdown
     const prodEl = await findInput(page, ['input[placeholder="Enter product name"]', 'input[name*="product"]']);
     await prodEl.click({ clickCount: 3 });
-    await prodEl.type(product, { delay: 80 });
-    await sleep(2500); 
+    await prodEl.type(product, { delay: 200 });
+    
+    // Wait a long time for the dropdown to search and load
+    await sleep(3000); 
 
     await page.evaluate(() => {
       const selectors = ['[role="option"]', 'ul[role="listbox"] li', 'ul li'];
@@ -126,33 +134,35 @@ async function fillGreggs(email, product = 'marg') {
         if (el) { el.click(); return; }
       }
     });
-    await sleep(800);
+    await randomSleep(1000, 2000);
 
-    // Textarea
+    // Textarea (Type out the complaint slowly)
     const taEl = await findInput(page, ['textarea[placeholder="Enter your query"]', 'textarea']);
     await taEl.click({ clickCount: 3 });
-    await taEl.type(complaint, { delay: 20 });
+    await taEl.type(complaint, { delay: 50 }); // 50ms per character
+    await randomSleep(1500, 2500);
 
-    // Privacy Checkbox (Clicking the wrapper/label safely)
+    // Privacy Checkbox
     await page.evaluate(() => {
-      // 1. Try finding the label by text
       const labels = Array.from(document.querySelectorAll('label'));
       const privacyLabel = labels.find(l => l.textContent.includes('I agree to the'));
-      
       if (privacyLabel) {
         privacyLabel.click();
       } else {
-        // 2. Fallback: Native click on the input
         const cb = document.querySelector('input[type="checkbox"]');
         if (cb) cb.click();
       }
     });
     
-    // Crucial wait to allow React to enable the submit button
-    await sleep(1500); 
+    // Wait for button to become active
+    await sleep(2000); 
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await sleep(1000); 
+    
+    // ── THE BIG WAIT ─────────────────────────────────────────────
+    // Wait 15 seconds before clicking submit so reCAPTCHA can generate a valid token
+    console.log('Waiting 15 seconds for reCAPTCHA and validation...');
+    await sleep(15000); 
 
     // Auto-Submit
     const submitBtn = await page.evaluateHandle(() => {
@@ -168,14 +178,16 @@ async function fillGreggs(email, product = 'marg') {
     if (submitBtn) {
       await submitBtn.click();
       submitted = true;
-      console.log('Clicked submit button...');
-      await sleep(6000); 
+      console.log('Clicked submit button... waiting 10s for response');
+      // Wait 10 seconds after clicking to let the server respond
+      await sleep(10000); 
     } else {
       await taEl.press('Enter');
       submitted = true;
-      await sleep(6000);
+      await sleep(10000);
     }
 
+    // Take screenshot
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
     
