@@ -52,7 +52,7 @@ const findEl = async (page, selectors, timeout = 15000) => {
 async function fillGreggs(email, product = 'marg') {
   const [firstName, lastName] = pick(names);
   const complaint = pick(complaints[product] || complaints.marg);
-  const productTyped = product === 'marg' ? 'marg' : 'sau';
+  const productTyped = product === 'marg' ? 'Margherita' : 'Sausage';
   const productFull = product === 'marg' ? 'Margherita Pizza' : 'Sausage Breakfast Roll';
 
   const browser = await puppeteer.launch({
@@ -80,8 +80,6 @@ async function fillGreggs(email, product = 'marg') {
     });
 
     await sleep(3000);
-
-    // kill any overlay
     await page.keyboard.press('Escape');
     await sleep(500);
 
@@ -96,18 +94,11 @@ async function fillGreggs(email, product = 'marg') {
       if (accept) accept.click();
     });
     await sleep(1500);
-
-    // kill anything that opened
     await page.keyboard.press('Escape');
     await sleep(500);
 
-    // wait for first name input before touching anything
-    await page.waitForSelector(
-      'input[placeholder="Enter first name"]',
-      { timeout: 20000 }
-    );
-
-    // scroll form into view
+    // wait for form
+    await page.waitForSelector('input[placeholder="Enter first name"]', { timeout: 20000 });
     await page.evaluate(() => {
       const el = document.querySelector('input[placeholder="Enter first name"]');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -115,23 +106,13 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(800);
 
     // ── first name ─────────────────────────────────────────────
-    const fnEl = await findEl(page, [
-      'input[placeholder="Enter first name"]',
-      'input[name*="first"]',
-      'input[id*="first"]',
-      'input[autocomplete="given-name"]',
-    ]);
+    const fnEl = await findEl(page, ['input[placeholder="Enter first name"]']);
     await fnEl.click({ clickCount: 3 });
     await fnEl.type(firstName, { delay: 80 });
     await sleep(300);
 
     // ── last name ──────────────────────────────────────────────
-    const lnEl = await findEl(page, [
-      'input[placeholder="Enter last name"]',
-      'input[name*="last"]',
-      'input[id*="last"]',
-      'input[autocomplete="family-name"]',
-    ]);
+    const lnEl = await findEl(page, ['input[placeholder="Enter last name"]']);
     await lnEl.click({ clickCount: 3 });
     await lnEl.type(lastName, { delay: 80 });
     await sleep(300);
@@ -140,9 +121,7 @@ async function fillGreggs(email, product = 'marg') {
     const emailEl = await findEl(page, [
       'input[type="email"]',
       'input[name*="email"]',
-      'input[id*="email"]',
       'input[placeholder*="email"]',
-      'input[autocomplete="email"]',
     ]);
     await emailEl.click({ clickCount: 3 });
     await emailEl.type(email, { delay: 80 });
@@ -153,10 +132,7 @@ async function fillGreggs(email, product = 'marg') {
       const radios = [...document.querySelectorAll('input[type="radio"]')];
       for (const r of radios) {
         const lbl = document.querySelector(`label[for="${r.id}"]`);
-        if (lbl && lbl.textContent.trim() === 'No') {
-          r.click();
-          return;
-        }
+        if (lbl && lbl.textContent.trim() === 'No') { r.click(); return; }
       }
       const all = [...document.querySelectorAll('label, span, div')];
       const noEl = all.find(el => el.textContent.trim() === 'No');
@@ -164,17 +140,14 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(600);
 
-    // ── product autocomplete ───────────────────────────────────
-    const prodEl = await findEl(page, [
-      'input[placeholder="Enter product name"]',
-      'input[name*="product"]',
-      'input[id*="product"]',
-    ]);
+    // ── product — type full word, wait, click first option ─────
+    const prodEl = await findEl(page, ['input[placeholder="Enter product name"]']);
     await prodEl.click({ clickCount: 3 });
-    await prodEl.type(productTyped, { delay: 100 });
-    await sleep(2500);
+    await prodEl.type(productTyped, { delay: 120 });
+    await sleep(3000);
 
-    const optionClicked = await page.evaluate((full) => {
+    // click the first visible option in the dropdown
+    const optionSel = await page.evaluate((full) => {
       const sels = [
         '[role="option"]',
         'ul[role="listbox"] li',
@@ -184,34 +157,30 @@ async function fillGreggs(email, product = 'marg') {
         'ul li',
       ];
       for (const sel of sels) {
-        const items = [...document.querySelectorAll(sel)];
+        const items = [...document.querySelectorAll(sel)].filter(i => {
+          const r = i.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
         if (!items.length) continue;
-        const match = items.find(i =>
-          i.textContent.trim().toLowerCase().includes(full.toLowerCase())
-        );
-        if (match) { match.click(); return match.textContent.trim(); }
-        items[0].click();
-        return items[0].textContent.trim();
+        const match = items.find(i => i.textContent.toLowerCase().includes(full.toLowerCase()));
+        const target = match || items[0];
+        target.scrollIntoView();
+        target.click();
+        return target.textContent.trim();
       }
       return null;
     }, productFull);
 
-    if (!optionClicked) {
-      await prodEl.click({ clickCount: 3 });
-      await page.keyboard.down('Control');
-      await page.keyboard.press('a');
-      await page.keyboard.up('Control');
-      await prodEl.type(productFull, { delay: 60 });
+    if (!optionSel) {
+      // fallback: tab to select first option
+      await prodEl.press('ArrowDown');
+      await sleep(300);
+      await prodEl.press('Enter');
     }
-    await sleep(500);
+    await sleep(600);
 
     // ── complaint textarea ─────────────────────────────────────
-    const taEl = await findEl(page, [
-      'textarea[placeholder="Enter your query"]',
-      'textarea[name*="query"]',
-      'textarea[id*="query"]',
-      'textarea',
-    ]);
+    const taEl = await findEl(page, ['textarea']);
     await taEl.click({ clickCount: 3 });
     await taEl.type(complaint, { delay: 25 });
     await sleep(300);
@@ -219,18 +188,11 @@ async function fillGreggs(email, product = 'marg') {
     // ── privacy checkbox ───────────────────────────────────────
     await page.evaluate(() => {
       const cb = document.querySelector('input[type="checkbox"]');
-      if (cb && !cb.checked) {
-        cb.click();
-      } else {
-        const lbl = [...document.querySelectorAll('label')].find(l =>
-          l.textContent.includes('I agree') || l.textContent.includes('Privacy')
-        );
-        if (lbl) lbl.click();
-      }
+      if (cb && !cb.checked) cb.click();
     });
     await sleep(400);
 
-    // screenshot the filled form BEFORE submitting
+    // screenshot filled form
     await page.evaluate(() => {
       const ta = document.querySelector('textarea');
       if (ta) ta.scrollIntoView({ block: 'center' });
@@ -238,27 +200,26 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(500);
     const formShot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-    // scroll to submit button
+    // ── submit — scroll to button then native puppeteer click ──
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    // ── submit — real mouse event on exact button text ─────────
-    await page.evaluate(() => {
+    // find send button and get its coordinates, then click via mouse
+    const btnBox = await page.evaluate(() => {
       const btns = [...document.querySelectorAll('button')];
-      const send = btns.find(b => b.textContent.trim() === 'Send message');
-      if (send) {
-        send.scrollIntoView();
-        send.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-      }
+      const send = btns.find(b => b.textContent.trim().includes('Send message'));
+      if (!send) return null;
+      send.scrollIntoView({ block: 'center' });
+      const r = send.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-    await sleep(500);
 
-    // also try puppeteer native click as fallback
-    try {
-      await page.click('button:not([disabled])');
-    } catch (_) {}
+    if (btnBox) {
+      await sleep(400);
+      await page.mouse.click(btnBox.x, btnBox.y);
+    }
 
-    // wait for success confirmation
+    // wait for success
     let submitted = false;
     try {
       await page.waitForFunction(
@@ -266,7 +227,7 @@ async function fillGreggs(email, product = 'marg') {
           document.body.innerText.includes('Thank you') ||
           document.body.innerText.includes('received') ||
           document.body.innerText.includes('successfully'),
-        { timeout: 10000 }
+        { timeout: 12000 }
       );
       submitted = true;
     } catch (_) {
