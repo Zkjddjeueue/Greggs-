@@ -52,7 +52,7 @@ async function fillGreggs(email, product = 'marg') {
   const complaint = pick(complaints[product] || complaints.marg);
 
   const browser = await puppeteer.launch({
-    headless: true,
+    headless: true, 
     args: [
       '--no-sandbox',
       '--disable-setuid-sandbox',
@@ -76,7 +76,7 @@ async function fillGreggs(email, product = 'marg') {
 
     await sleep(2000);
     
-    // Accept Cookies if present to prevent overlay blocks
+    // Accept Cookies
     await page.evaluate(() => {
       const buttons = Array.from(document.querySelectorAll('button'));
       const acceptBtn = buttons.find(b => 
@@ -90,117 +90,68 @@ async function fillGreggs(email, product = 'marg') {
     await page.evaluate(() => window.scrollBy(0, 400));
     await sleep(1000);
 
-    // ── first name ──────────────────────────────────────────────
-    const fnEl = await findInput(page, [
-      'input[placeholder="Enter first name"]',
-      'input[name*="first"]',
-      'input[id*="first"]',
-      'input[autocomplete="given-name"]',
-      'form input[type="text"]:nth-of-type(1)',
-    ]);
+    // First name
+    const fnEl = await findInput(page, ['input[placeholder="Enter first name"]', 'input[name*="first"]']);
     await fnEl.click({ clickCount: 3 });
     await fnEl.type(firstName, { delay: 60 });
-    await sleep(300);
 
-    // ── last name ───────────────────────────────────────────────
-    const lnEl = await findInput(page, [
-      'input[placeholder="Enter last name"]',
-      'input[name*="last"]',
-      'input[id*="last"]',
-      'input[autocomplete="family-name"]',
-      'form input[type="text"]:nth-of-type(2)',
-    ]);
+    // Last name
+    const lnEl = await findInput(page, ['input[placeholder="Enter last name"]', 'input[name*="last"]']);
     await lnEl.click({ clickCount: 3 });
     await lnEl.type(lastName, { delay: 60 });
-    await sleep(300);
 
-    // ── email ───────────────────────────────────────────────────
-    const emailEl = await findInput(page, [
-      'input[type="email"]',
-      'input[placeholder*="email"]',
-      'input[name*="email"]',
-      'input[id*="email"]',
-      'input[autocomplete="email"]',
-    ]);
+    // Email
+    const emailEl = await findInput(page, ['input[type="email"]', 'input[name*="email"]']);
     await emailEl.click({ clickCount: 3 });
     await emailEl.type(email, { delay: 50 });
-    await sleep(300);
 
-    // ── radio: No ───────────────────────────────────────────────
+    // Radio No
     await page.evaluate(() => {
       const labels = [...document.querySelectorAll('label, span, div')];
       const noLabel = labels.find(l => l.textContent.trim() === 'No');
       if (noLabel) noLabel.click();
-      // also try finding radio input directly
-      const radios = [...document.querySelectorAll('input[type="radio"]')];
-      for (const r of radios) {
-        const lbl = document.querySelector(`label[for="${r.id}"]`);
-        if (lbl && lbl.textContent.trim() === 'No') r.click();
-      }
     });
     await sleep(500);
 
-    // ── product autocomplete ────────────────────────────────────
-    const prodEl = await findInput(page, [
-      'input[placeholder="Enter product name"]',
-      'input[name*="product"]',
-      'input[id*="product"]',
-      'input[placeholder*="product"]',
-    ]);
+    // Product Dropdown
+    const prodEl = await findInput(page, ['input[placeholder="Enter product name"]', 'input[name*="product"]']);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(product, { delay: 80 });
-    await sleep(2000);
+    await sleep(2500); // Wait longer for dropdown to populate
 
-    // click first dropdown option
-    const clicked = await page.evaluate(() => {
-      const selectors = [
-        '[role="option"]',
-        '[class*="suggestion"]',
-        '[class*="autocomplete"] li',
-        '[class*="dropdown"] li',
-        '[class*="option"]',
-        'ul[role="listbox"] li',
-        'ul li',
-      ];
+    await page.evaluate(() => {
+      const selectors = ['[role="option"]', 'ul[role="listbox"] li', 'ul li'];
       for (const sel of selectors) {
         const el = document.querySelector(sel);
-        if (el) { el.click(); return true; }
+        if (el) { 
+          el.click(); 
+          return; 
+        }
       }
-      return false;
     });
-
-    if (!clicked) {
-      await prodEl.click({ clickCount: 3 });
-      await prodEl.type(
-        product === 'marg' ? 'Margherita Pizza' : 'Sausage Roll',
-        { delay: 60 }
-      );
-    }
-    await sleep(500);
-
-    // ── textarea ────────────────────────────────────────────────
-    const taEl = await findInput(page, [
-      'textarea[placeholder="Enter your query"]',
-      'textarea[name*="query"]',
-      'textarea[id*="query"]',
-      'textarea[placeholder*="query"]',
-      'textarea',
-    ]);
-    await taEl.click({ clickCount: 3 });
-    await taEl.type(complaint, { delay: 20 });
-    await sleep(300);
-
-    // ── privacy checkbox ────────────────────────────────────────
-    await page.evaluate(() => {
-      const cb = document.querySelector('input[type="checkbox"]');
-      if (cb && !cb.checked) cb.click();
-    });
-    await sleep(300);
-
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    // ── AUTO-SUBMIT ─────────────────────────────────────────────
+    // Textarea
+    const taEl = await findInput(page, ['textarea[placeholder="Enter your query"]', 'textarea']);
+    await taEl.click({ clickCount: 3 });
+    await taEl.type(complaint, { delay: 20 });
+
+    // Privacy Checkbox (React Bypass)
+    await page.evaluate(() => {
+      const cb = document.querySelector('input[type="checkbox"]');
+      if (cb) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked').set;
+        setter.call(cb, true);
+        cb.dispatchEvent(new Event('click', { bubbles: true }));
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await sleep(1000);
+
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await sleep(1500); // Let page settle
+
+    // Auto-Submit
     const submitBtn = await page.evaluateHandle(() => {
       const buttons = Array.from(document.querySelectorAll('button'));
       return buttons.find(b => 
@@ -214,17 +165,14 @@ async function fillGreggs(email, product = 'marg') {
     if (submitBtn) {
       await submitBtn.click();
       submitted = true;
-      console.log('Clicked submit button! Waiting for success page...');
-      // Wait for the network to settle after submission
-      await sleep(6000); 
+      console.log('Clicked submit button...');
+      await sleep(6000); // Wait 6 seconds for success/error page
     } else {
       await taEl.press('Enter');
       submitted = true;
-      console.log('Pressed Enter to submit.');
       await sleep(6000);
     }
 
-    // Take screenshot AFTER clicking submit to capture success/error page
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
     
