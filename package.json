@@ -7,9 +7,9 @@
   },
   "dependencies": {
     "discord.js": "^14.14.1",
-    "puppeteer": "^22.6.1",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "puppeteer": "^22.6.1",
     "dotenv": "^16.4.5",
     "better-sqlite3": "^9.4.3"
   }
