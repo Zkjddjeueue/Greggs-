@@ -29,6 +29,13 @@ const complaints = {
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// FILL: replace with your residential proxy details
+// format: host:port
+const PROXY_HOST = 'p.webshare.io';
+const PROXY_PORT = '80';
+const PROXY_USER = 'mgxjkfqj-gb-rotate';
+const PROXY_PASS = '0wdrf9bmi91r';
+
 const findEl = async (page, selectors, timeout = 15000) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
@@ -70,10 +77,18 @@ async function fillGreggs(email, product = 'marg') {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-default-apps',
+      `--proxy-server=http://${PROXY_HOST}:${PROXY_PORT}`,
     ],
   });
 
   const page = await browser.newPage();
+
+  // authenticate proxy
+  await page.authenticate({
+    username: PROXY_USER,
+    password: PROXY_PASS,
+  });
+
   await page.setViewport({ width: 1280, height: 900 });
   await page.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36'
@@ -87,7 +102,6 @@ async function fillGreggs(email, product = 'marg') {
     'sec-ch-ua-platform': '"Windows"',
   });
 
-  // remove webdriver flag Greggs detects
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
     Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
