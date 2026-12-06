@@ -238,21 +238,26 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(500);
     const formShot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-    // scroll to bottom for submit button
+    // scroll to submit button
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    // ── submit ─────────────────────────────────────────────────
-    await page.evaluate(() => {
+    // ── submit — direct puppeteer click ───────────────────────
+    const submitBtn = await page.evaluateHandle(() => {
       const btns = [...document.querySelectorAll('button, input[type="submit"]')];
-      const send = btns.find(b =>
+      return btns.find(b =>
         b.textContent.includes('Send message') ||
         b.textContent.includes('Send') ||
         b.textContent.includes('Submit') ||
         b.type === 'submit'
-      );
-      if (send) send.click();
+      ) || null;
     });
+
+    if (submitBtn && submitBtn.asElement()) {
+      await submitBtn.asElement().scrollIntoView();
+      await sleep(400);
+      await submitBtn.asElement().click();
+    }
 
     // wait for success confirmation
     let submitted = false;
