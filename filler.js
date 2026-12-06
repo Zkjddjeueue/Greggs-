@@ -140,7 +140,7 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(600);
 
-    // ── product — type, wait, click option ────────────────────
+    // ── product ────────────────────────────────────────────────
     const prodEl = await findEl(page, ['input[placeholder="Enter product name"]']);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(productTyped, { delay: 120 });
@@ -198,33 +198,31 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(500);
     const formShot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-    // scroll to bottom
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await sleep(800);
-
-    // ── submit — focus button then press Enter ─────────────────
+    // scroll send button into view
     await page.evaluate(() => {
       const btns = [...document.querySelectorAll('button')];
       const send = btns.find(b => b.textContent.trim().includes('Send message'));
-      if (send) {
-        send.scrollIntoView({ block: 'center' });
-        send.focus();
-      }
+      if (send) send.scrollIntoView({ block: 'center' });
     });
-    await sleep(400);
-    await page.keyboard.press('Enter');
-    await sleep(500);
+    await sleep(600);
 
-    // also fire a mouse click via coordinates as backup
-    const btnBox = await page.evaluate(() => {
-      const btns = [...document.querySelectorAll('button')];
-      const send = btns.find(b => b.textContent.trim().includes('Send message'));
-      if (!send) return null;
-      const r = send.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
-    if (btnBox) {
-      await page.mouse.click(btnBox.x, btnBox.y);
+    // ── submit — puppeteer native click first ──────────────────
+    try {
+      await page.click('button[type="submit"]');
+    } catch (_) {
+      // fallback: PointerEvent which React listens to
+      await page.evaluate(() => {
+        const btns = [...document.querySelectorAll('button')];
+        const send = btns.find(b => b.textContent.trim().includes('Send message'));
+        if (send) {
+          send.dispatchEvent(new PointerEvent('click', {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            isPrimary: true,
+          }));
+        }
+      });
     }
 
     // wait for success
