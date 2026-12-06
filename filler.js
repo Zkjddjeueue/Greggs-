@@ -140,13 +140,12 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(600);
 
-    // ── product — type full word, wait, click first option ─────
+    // ── product — type, wait, click option ────────────────────
     const prodEl = await findEl(page, ['input[placeholder="Enter product name"]']);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(productTyped, { delay: 120 });
     await sleep(3000);
 
-    // click the first visible option in the dropdown
     const optionSel = await page.evaluate((full) => {
       const sels = [
         '[role="option"]',
@@ -172,7 +171,6 @@ async function fillGreggs(email, product = 'marg') {
     }, productFull);
 
     if (!optionSel) {
-      // fallback: tab to select first option
       await prodEl.press('ArrowDown');
       await sleep(300);
       await prodEl.press('Enter');
@@ -192,7 +190,7 @@ async function fillGreggs(email, product = 'marg') {
     });
     await sleep(400);
 
-    // screenshot filled form
+    // screenshot filled form before submit
     await page.evaluate(() => {
       const ta = document.querySelector('textarea');
       if (ta) ta.scrollIntoView({ block: 'center' });
@@ -200,22 +198,32 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(500);
     const formShot = await page.screenshot({ encoding: 'base64', fullPage: false });
 
-    // ── submit — scroll to button then native puppeteer click ──
+    // scroll to bottom
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    // find send button and get its coordinates, then click via mouse
+    // ── submit — focus button then press Enter ─────────────────
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')];
+      const send = btns.find(b => b.textContent.trim().includes('Send message'));
+      if (send) {
+        send.scrollIntoView({ block: 'center' });
+        send.focus();
+      }
+    });
+    await sleep(400);
+    await page.keyboard.press('Enter');
+    await sleep(500);
+
+    // also fire a mouse click via coordinates as backup
     const btnBox = await page.evaluate(() => {
       const btns = [...document.querySelectorAll('button')];
       const send = btns.find(b => b.textContent.trim().includes('Send message'));
       if (!send) return null;
-      send.scrollIntoView({ block: 'center' });
       const r = send.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-
     if (btnBox) {
-      await sleep(400);
       await page.mouse.click(btnBox.x, btnBox.y);
     }
 
