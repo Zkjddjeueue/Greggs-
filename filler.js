@@ -117,16 +117,13 @@ async function fillGreggs(email, product = 'marg') {
     const prodEl = await findInput(page, ['input[placeholder="Enter product name"]', 'input[name*="product"]']);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(product, { delay: 80 });
-    await sleep(2500); // Wait longer for dropdown to populate
+    await sleep(2500); 
 
     await page.evaluate(() => {
       const selectors = ['[role="option"]', 'ul[role="listbox"] li', 'ul li'];
       for (const sel of selectors) {
         const el = document.querySelector(sel);
-        if (el) { 
-          el.click(); 
-          return; 
-        }
+        if (el) { el.click(); return; }
       }
     });
     await sleep(800);
@@ -136,20 +133,26 @@ async function fillGreggs(email, product = 'marg') {
     await taEl.click({ clickCount: 3 });
     await taEl.type(complaint, { delay: 20 });
 
-    // Privacy Checkbox (React Bypass)
+    // Privacy Checkbox (Clicking the wrapper/label safely)
     await page.evaluate(() => {
-      const cb = document.querySelector('input[type="checkbox"]');
-      if (cb) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked').set;
-        setter.call(cb, true);
-        cb.dispatchEvent(new Event('click', { bubbles: true }));
-        cb.dispatchEvent(new Event('change', { bubbles: true }));
+      // 1. Try finding the label by text
+      const labels = Array.from(document.querySelectorAll('label'));
+      const privacyLabel = labels.find(l => l.textContent.includes('I agree to the'));
+      
+      if (privacyLabel) {
+        privacyLabel.click();
+      } else {
+        // 2. Fallback: Native click on the input
+        const cb = document.querySelector('input[type="checkbox"]');
+        if (cb) cb.click();
       }
     });
-    await sleep(1000);
+    
+    // Crucial wait to allow React to enable the submit button
+    await sleep(1500); 
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await sleep(1500); // Let page settle
+    await sleep(1000); 
 
     // Auto-Submit
     const submitBtn = await page.evaluateHandle(() => {
@@ -166,7 +169,7 @@ async function fillGreggs(email, product = 'marg') {
       await submitBtn.click();
       submitted = true;
       console.log('Clicked submit button...');
-      await sleep(6000); // Wait 6 seconds for success/error page
+      await sleep(6000); 
     } else {
       await taEl.press('Enter');
       submitted = true;
