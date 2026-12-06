@@ -321,6 +321,12 @@ client.on('interactionCreate', async interaction => {
         db.addHistory(userId, email, productLabel);
         const imgBuffer = Buffer.from(result.screenshot, 'base64');
         const attachment = new AttachmentBuilder(imgBuffer, { name: 'greggs-form.png' });
+        
+        // Dynamic status based on whether it submitted
+        const statusMsg = result.submitted 
+          ? '✅ Complaint automatically submitted to Greggs!' 
+          : '⚠️ Form filled, but submit button not found.';
+
         await interaction.editReply({
           content: '',
           embeds: [new EmbedBuilder()
@@ -330,7 +336,7 @@ client.on('interactionCreate', async interaction => {
               { name: '👤 Name Used', value: `\`${result.name}\``, inline: true },
               { name: '🍕 Product', value: `\`${productLabel}\``, inline: true },
               { name: '📧 Email', value: `\`${email}\``, inline: false },
-              { name: '📋 Status', value: '✅ Form filled — hit **Send** manually or enable auto-submit in filler.js', inline: false },
+              { name: '📋 Status', value: statusMsg, inline: false },
             )
             .setFooter({ text: 'Greggs Bot • absolute olliE' })
             .setTimestamp()
