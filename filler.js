@@ -20,31 +20,16 @@ const complaints = {
 };
 
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const randomSleep = (min, max) => new Promise(r => setTimeout(r, Math.floor(Math.random() * (max - min + 1) + min)));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-async function findInput(page, selectors, timeout = 15000) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    for (const sel of selectors) {
-      try {
-        const el = await page.$(sel);
-        if (el) {
-          const visible = await page.evaluate(e => {
-            const r = e.getBoundingClientRect();
-            return r.width > 0 && r.height > 0;
-          }, el);
-          if (visible) return el;
-        }
-      } catch (_) {}
-    }
-    await sleep(500);
-  }
-  throw new Error(`None of selectors found: ${selectors.join(', ')}`);
-}
 
 async function fillGreggs(email, product = 'marg') {
   const [firstName, lastName] = pick(names);
   const complaint = pick(complaints[product] || complaints.marg);
+
+  // Generate a random session ID for a Sticky session
+  const sessionId = Math.random().toString(36).substring(2, 8);
+  const proxyUsername = `mgxjkfqj-gb-sticky-${sessionId}`;
 
   const browser = await puppeteer.launch({
     headless: true, 
@@ -64,36 +49,70 @@ async function fillGreggs(email, product = 'marg') {
   const page = await browser.newPage();
   
   await page.authenticate({
-    username: 'mgxjkfqj-gb-rotate',
+    username: proxyUsername,
     password: '0wdrf9bmi91r'
   });
 
   await page.setViewport({ width: 1280, height: 900 });
   await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36');
 
+  // Helper to find inputs (made more robust)
+  const findElement = async (selectors, timeout = 15000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      for (const sel of selectors) {
+        try {
+          const el = await page.$(sel);
+          if (el) {
+            const visible = await page.evaluate(e => {
+              const r = e.getBoundingClientRect();
+              return r.width > 0 && r.height > 0;
+            }, el);
+            if (visible) return el;
+          }
+        } catch (_) {}
+      }
+      await sleep(500);
+    }
+    throw new Error(`None of selectors found: ${selectors.join(', ')}`);
+  };
+
   try {
-    await page.goto('https://www.greggs.com/contact', { waitUntil: 'networkidle2', timeout: 60000 });
-    await sleep(5000); 
+    // Wait for DOM to load
+    await page.goto('https://www.greggs.com/contact', { waitUntil: 'domcontentloaded', timeout: 60000 });
     
-    // 1. CLICK COOKIES AND WAIT FOR IT TO DISAPPEAR
+    // Give it 6 seconds for the React app to fully render
+    await sleep(6000); 
+    
+    // Accept cookies
     await page.evaluate(() => {
       const acceptBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Accept all cookies'));
       if (acceptBtn) acceptBtn.click();
     });
-    await sleep(3000); // Wait 3 seconds for the banner to slide away
+    await sleep(3000); 
 
     // First name
-    const fnEl = await findInput(page, ['input[placeholder="Enter first name"]']);
+    const fnEl = await findElement(['input[placeholder="Enter first name"]', 'input[name*="first"]']);
     await fnEl.click({ clickCount: 3 });
     await fnEl.type(firstName, { delay: 100 });
     
     // Last name
-    const lnEl = await findInput(page, ['input[placeholder="Enter last name"]']);
+    const lnEl = await findElement(['input[placeholder="Enter last name"]', 'input[name*="last"]']);
     await lnEl.click({ clickCount: 3 });
     await lnEl.type(lastName, { delay: 100 });
     
-    // Email
-    const emailEl = await findInput(page, ['input[type="email"]']);
+    // Email (Highly aggressive selector list)
+    const emailEl = await findElement([
+      'input[type="email"]', 
+      'input[name="email"]',
+      'input[name*="email"]',
+      'input[id*="email"]',
+      'input[placeholder*="email"]',
+      'input[placeholder*="Email"]',
+      'form input[type="text"]:nth-of-type(3)',
+      'form input[type="text"]:nth-of-type(4)'
+    ], 20000);
+    
     await emailEl.click({ clickCount: 3 });
     await emailEl.type(email, { delay: 100 });
     
@@ -105,7 +124,7 @@ async function fillGreggs(email, product = 'marg') {
     await sleep(1000);
 
     // Product
-    const prodEl = await findInput(page, ['input[placeholder="Enter product name"]']);
+    const prodEl = await findElement(['input[placeholder="Enter product name"]', 'input[name*="product"]']);
     await prodEl.click({ clickCount: 3 });
     await prodEl.type(product, { delay: 150 });
     await sleep(3000); 
@@ -119,7 +138,7 @@ async function fillGreggs(email, product = 'marg') {
     });
 
     // Textarea
-    const taEl = await findInput(page, ['textarea']);
+    const taEl = await findElement(['textarea', 'textarea[name*="query"]']);
     await taEl.click({ clickCount: 3 });
     await taEl.type(complaint, { delay: 30 });
     
@@ -133,7 +152,7 @@ async function fillGreggs(email, product = 'marg') {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(2000); 
 
-    // 2. CLICK SUBMIT AND CHECK FOR SUCCESS MODAL
+    // Submit
     await page.evaluate(() => {
       const submitBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Send message'));
       if (submitBtn) submitBtn.click();
@@ -141,12 +160,9 @@ async function fillGreggs(email, product = 'marg') {
 
     await sleep(8000); 
 
-    // Check the whole page text to see if the word "Oops" is there.
-    // If it's NOT there, the submission succeeded.
     const pageText = await page.evaluate(() => document.body.innerText);
     const hasError = pageText.includes('Oops!') || pageText.includes('went wrong');
     
-    // We assume it worked if there is NO error message
     let submitted = !hasError;
 
     const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
