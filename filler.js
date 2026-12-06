@@ -27,7 +27,6 @@ const complaints = {
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// finds first visible matching element across multiple selectors
 async function findInput(page, selectors, timeout = 12000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
@@ -75,11 +74,9 @@ async function fillGreggs(email, product = 'marg') {
       timeout: 45000,
     });
 
-    // wait for page to fully settle
     await sleep(2000);
     
-    // ── ACCEPT COOKIES ──────────────────────────────────────────
-    // This prevents the cookie banner from blocking the submit button
+    // Accept Cookies if present to prevent overlay blocks
     await page.evaluate(() => {
       const buttons = Array.from(document.querySelectorAll('button'));
       const acceptBtn = buttons.find(b => 
@@ -203,10 +200,7 @@ async function fillGreggs(email, product = 'marg') {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await sleep(800);
 
-    const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
-
     // ── AUTO-SUBMIT ─────────────────────────────────────────────
-    // Finds the button by text, fallback to pressing Enter
     const submitBtn = await page.evaluateHandle(() => {
       const buttons = Array.from(document.querySelectorAll('button'));
       return buttons.find(b => 
@@ -216,20 +210,25 @@ async function fillGreggs(email, product = 'marg') {
       );
     });
 
+    let submitted = false;
     if (submitBtn) {
       await submitBtn.click();
-      console.log('Clicked submit button!');
+      submitted = true;
+      console.log('Clicked submit button! Waiting for success page...');
+      // Wait for the network to settle after submission
+      await sleep(6000); 
     } else {
       await taEl.press('Enter');
+      submitted = true;
       console.log('Pressed Enter to submit.');
+      await sleep(6000);
     }
 
-    // Wait a moment for the form submission network request to complete
-    await sleep(4000);
-
+    // Take screenshot AFTER clicking submit to capture success/error page
+    const screenshot = await page.screenshot({ encoding: 'base64', fullPage: false });
     await browser.close();
-    // Return success so your Discord bot knows it actually submitted
-    return { success: true, name: `${firstName} ${lastName}`, product, screenshot };
+    
+    return { success: true, submitted, name: `${firstName} ${lastName}`, product, screenshot };
   } catch (err) {
     await browser.close();
     throw err;
